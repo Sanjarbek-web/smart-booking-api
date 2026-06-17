@@ -1,4 +1,4 @@
-# Smart Booking API — MVP
+# Smart Booking API
 
 A **NestJS + TypeORM + PostgreSQL** backend for an appointment booking platform (think: barbers, clinics, tutors). Clients browse verified providers and their services, see real available time slots based on each provider's working hours, book appointments, and leave reviews after completion. Providers manage their profile, services and schedule; admins manage categories and verify providers.
 
