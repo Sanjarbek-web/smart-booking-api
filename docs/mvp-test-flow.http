@@ -1,0 +1,122 @@
+### 1) Health
+GET http://localhost:3000/api/health
+
+### 2) Register admin
+POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Admin User",
+  "email": "admin@example.com",
+  "password": "StrongPassword123",
+  "role": "ADMIN",
+  "adminSecret": "change_this_admin_key"
+}
+
+### 3) Register provider
+POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Ali Barber",
+  "email": "provider@example.com",
+  "password": "StrongPassword123",
+  "role": "PROVIDER"
+}
+
+### 4) Register client
+POST http://localhost:3000/api/auth/register
+Content-Type: application/json
+
+{
+  "fullName": "Client User",
+  "email": "client@example.com",
+  "password": "StrongPassword123",
+  "role": "CLIENT"
+}
+
+### 5) Create category as ADMIN
+POST http://localhost:3000/api/categories
+Authorization: Bearer {{adminToken}}
+Content-Type: application/json
+
+{
+  "name": "Barber",
+  "description": "Haircut and grooming services"
+}
+
+### 6) Create provider profile as PROVIDER
+POST http://localhost:3000/api/providers/me
+Authorization: Bearer {{providerToken}}
+Content-Type: application/json
+
+{
+  "displayName": "Ali Barber Shop",
+  "bio": "Professional barber",
+  "city": "Tashkent",
+  "address": "Chilonzor",
+  "phone": "+998901234567"
+}
+
+### 7) Verify provider as ADMIN
+PATCH http://localhost:3000/api/providers/{{providerId}}/verify
+Authorization: Bearer {{adminToken}}
+
+### 8) Create working hour as PROVIDER
+POST http://localhost:3000/api/working-hours/me
+Authorization: Bearer {{providerToken}}
+Content-Type: application/json
+
+{
+  "dayOfWeek": "WEDNESDAY",
+  "startTime": "09:00",
+  "endTime": "18:00",
+  "isActive": true
+}
+
+### 9) Create service as PROVIDER
+POST http://localhost:3000/api/services
+Authorization: Bearer {{providerToken}}
+Content-Type: application/json
+
+{
+  "title": "Haircut",
+  "description": "Classic haircut",
+  "price": 50000,
+  "durationMinutes": 30,
+  "categoryId": "{{categoryId}}"
+}
+
+### 10) Get available slots
+GET http://localhost:3000/api/appointments/providers/{{providerId}}/available-slots?date=2026-06-10&serviceId={{serviceId}}
+
+### 11) Create appointment as CLIENT
+POST http://localhost:3000/api/appointments
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+  "providerId": "{{providerId}}",
+  "serviceId": "{{serviceId}}",
+  "startAt": "2026-06-10T10:00:00.000Z",
+  "notes": "Classic haircut please"
+}
+
+### 12) Approve appointment as PROVIDER
+PATCH http://localhost:3000/api/appointments/{{appointmentId}}/approve
+Authorization: Bearer {{providerToken}}
+
+### 13) Complete appointment as PROVIDER
+PATCH http://localhost:3000/api/appointments/{{appointmentId}}/complete
+Authorization: Bearer {{providerToken}}
+
+### 14) Review as CLIENT
+POST http://localhost:3000/api/reviews
+Authorization: Bearer {{clientToken}}
+Content-Type: application/json
+
+{
+  "appointmentId": "{{appointmentId}}",
+  "rating": 5,
+  "comment": "Great service!"
+}
