@@ -30,7 +30,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
         DB_PASSWORD: Joi.string().required(),
         DB_NAME: Joi.string().required(),
         JWT_ACCESS_SECRET: Joi.string().required(),
-        JWT_ACCESS_EXPIRES_IN: Joi.string().default('1d'),
+        JWT_ACCESS_EXPIRES_IN: Joi.string().pattern(/^[1-9]\d*(s|m|h|d)$/).default('1d'),
         ADMIN_REGISTRATION_KEY: Joi.string().required(),
       }),
     }),

@@ -1,81 +1,98 @@
 # Smart Booking API
 
-A **NestJS + TypeORM + PostgreSQL** backend for an appointment booking platform (think: barbers, clinics, tutors). Clients browse verified providers and their services, see real available time slots based on each provider's working hours, book appointments, and leave reviews after completion. Providers manage their profile, services and schedule; admins manage categories and verify providers.
+Appointment booking backend built with NestJS 11, TypeScript, TypeORM and PostgreSQL.
+Clients book verified providers; providers manage services and working hours;
+admins verify providers and manage categories.
 
 ## Features
 
-- **JWT authentication** (Passport) with role-based access: `CLIENT`, `PROVIDER`, `ADMIN`
-- **Admin registration** gated by a secret key (no hardcoded admins)
-- **Provider profiles** with admin verification
-- **Categories & services** (services support soft-delete and decimal pricing)
-- **Working hours** per weekday (upsert)
-- **Available-slot calculation** from working hours minus existing bookings
-- **Appointment lifecycle**: pending → confirmed → completed, plus reject / cancel (by client or provider)
-- **Concurrency-safe booking** — overlap check runs inside a DB transaction with a per-provider advisory lock to prevent double-booking
-- **Reviews** — one per completed appointment, by its client only
-- **Validation** with `class-validator` + global `ValidationPipe` (whitelist, transform)
-- **Security**: `helmet`, rate limiting (`@nestjs/throttler`), bcrypt password hashing, env validation
-- **Swagger** API docs, **health check**, **unit tests** (Jest), **CI** (GitHub Actions)
+- JWT authentication and database-backed role checks (`CLIENT`, `PROVIDER`, `ADMIN`).
+- Provider profiles, verification, service categories and soft-deactivated services.
+- UTC working hours and available slots calculated on request.
+- Transactional booking with a per-provider PostgreSQL advisory lock and SQL overlap checks.
+- Row-locked appointment transitions: pending → confirmed → completed, or cancellation/rejection.
+- Reviews restricted to the client of a completed appointment.
+- Swagger, input validation, Helmet, rate limiting and configurable CORS.
+- Slot unit tests and HTTP integration tests against PostgreSQL; GitHub Actions runs both.
 
-## Tech Stack
+## Run locally
 
-NestJS · TypeScript · TypeORM · PostgreSQL · Passport JWT · class-validator · Swagger · Jest · helmet · @nestjs/throttler · Joi (env validation)
+Requires Node.js 22+ and PostgreSQL. Create an empty database named `smart_booking` first.
 
-## Project Structure
-
-```
-src/
-├── common/          # decorators, guards (JWT + roles), enums, interfaces
-├── modules/
-│   ├── auth/        # register/login, JWT strategy
-│   ├── users/       # profiles, role management
-│   ├── providers/   # provider profiles, verification
-│   ├── categories/  # service categories (admin)
-│   ├── services/    # provider-offered services
-│   ├── working-hours/
-│   ├── appointments/# booking, slots, lifecycle (+ pure util + tests)
-│   └── reviews/
-├── app.module.ts    # config + env validation, TypeORM, throttler
-└── main.ts          # helmet, CORS, ValidationPipe, Swagger
+```sh
+git clone https://github.com/Sanjarbek-web/smart-booking-api.git
+cd smart-booking-api
+npm ci
+cp .env.example .env
+# Windows PowerShell: Copy-Item .env.example .env
 ```
 
-## Getting Started
+Fill in database credentials and use separate random values for `JWT_ACCESS_SECRET`
+and `ADMIN_REGISTRATION_KEY`. Generate a secret with:
 
-### Prerequisites
-- Node.js 18+
-- PostgreSQL running, with a database created (e.g. `smart_booking`)
-
-### Setup
-```bash
-npm install
-cp .env.example .env     # fill in DB creds, JWT secret, admin key
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 npm run start:dev
 ```
-- Swagger: `http://localhost:3000/docs`
-- Health: `GET http://localhost:3000/api/health`
 
-### Tests
-```bash
-npm test            # unit tests
-npm run test:cov    # with coverage
+Swagger: http://localhost:3000/docs · Health: http://localhost:3000/api/health
+
+Use the admin registration key only locally or in a trusted administrative setup.
+Never put it in a public frontend. `CLIENT_URL` is a comma-separated CORS allowlist.
+
+## Try the flow
+
+1. Register an admin with `adminSecret`, a provider and a client in Swagger.
+2. Create a provider profile, then verify it as admin.
+3. As provider, add working hours for the intended UTC weekday and create a service.
+4. Request available slots, then book a future slot as client.
+5. Approve as provider. Completion is allowed only after the appointment ends.
+6. Leave a review as the client, or cancel an active appointment.
+
+`docs/mvp-test-flow.http` is another starting point; replace IDs, tokens and the date.
+
+## Checks
+
+```sh
+npm run build
+npm run lint
+npm test
+npm run test:cov
 ```
 
-> If `npm install` fails building `bcrypt` native bindings on your machine, you can swap it for `bcryptjs` (same API, pure JS).
+Integration tests **clear the public schema** of a dedicated test database. Create
+`booking_test`, set the connection variables from `.env.example`, and set
+`TEST_DB_NAME=booking_test`. Test databases must end in `_test`.
 
-## Suggested Test Flow
+```sh
+# Bash; in PowerShell use $env:TEST_DB_NAME = 'booking_test'
+TEST_DB_NAME=booking_test npm run test:integration
+```
 
-Open `docs/mvp-test-flow.http` (VS Code REST Client) or use Swagger:
+Coverage includes concurrent double-booking, past bookings, booked-slot exclusion,
+role changes, forbidden transitions and cancellation. CI provides PostgreSQL 16.
 
-1. Register admin (with `adminSecret`) → provider → client
-2. Admin creates a category
-3. Provider creates profile → admin verifies it
-4. Provider adds working hours → creates a service
-5. Client checks available slots → books an appointment
-6. Provider approves → completes it
-7. Client leaves a review
+## Design choices and limits
 
-## Design Notes
+Intervals are half-open: one appointment can start exactly when another ends.
+Slots use the service duration as a grid starting at opening time. All schedule
+values are UTC; provider-specific timezones and overnight shifts are not implemented.
+The slot list is advisory; booking rechecks overlap inside a transaction.
 
-- **Booking concurrency.** The available-slot check and insert happen in one transaction, guarded by `pg_advisory_xact_lock(hashtext(providerId))`, so two simultaneous requests for the same provider are serialized. A production-grade alternative is a PostgreSQL exclusion constraint (`EXCLUDE USING gist` over a `tstzrange`), which enforces non-overlap at the database level.
-- **Time handling.** Times are treated as UTC (the server is assumed to run in UTC). A future improvement is storing a timezone per provider.
-- **MVP scope.** Uses `synchronize: true` in development for speed; in production this is disabled and schema changes should go through TypeORM migrations. Natural next steps: migrations, Docker Compose, refresh tokens, pagination on list endpoints, and integration (e2e) tests with a test database.
+Advisory locks serialize booking requests for a provider. Appointment status changes
+lock their row so concurrent transitions cannot overwrite each other. Role checks
+read the current database role, so an old admin token cannot retain admin access.
+
+This is a portfolio MVP. Development creates/updates tables with TypeORM synchronize;
+production disables it. Production schema migrations, refresh sessions, pagination,
+and coordination of schedule/service edits with in-flight bookings remain future work.
+Do not enable synchronize on a production database. Tests demonstrate the covered
+scenarios, not a guarantee that every possible bug is absent.
+
+## Dependency review
+
+Runtime dependency audit on 2026-11-12: no high/critical advisories. Three moderate
+entries remain in the TypeORM 0.3 → glob/minimatch chain (GHSA-3g3m-2fjr-6pw4,
+GHSA-g3hv-75wg-m249). This app uses registered entity classes and does not accept
+user-controlled glob patterns. Removing the remaining chain requires a separately
+validated ORM/dependency upgrade; it is not hidden with an audit ignore rule.
